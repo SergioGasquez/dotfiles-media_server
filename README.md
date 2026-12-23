@@ -87,10 +87,15 @@ GitHub tag:
 The Fish `upup` in
 [`mac-os/shell/platform.fish`](https://github.com/SergioGasquez/dotfiles/blob/main/mac-os/shell/platform.fish)
 calls `media_server_update` from [`shell/media_server.fish`](shell/media_server.fish)
-after `brew upgrade`. It upgrades the installed Jellyfin, Sonarr, Radarr, and
-Prowlarr casks with `--greedy`, then restarts with `launchctl kickstart -k` the
-upgraded apps' `local.*` daemons and any launchd service still running Homebrew
-files the upgrade removed (`stale_brew_services`; system daemons need `sudo`).
+after `brew upgrade`. The daily
+[`dotfiles.upup` launch agent](https://github.com/SergioGasquez/dotfiles/tree/main/mac-os#updates)
+calls it too. It upgrades the installed Jellyfin, Sonarr, Radarr, and
+Prowlarr casks with `--greedy`, then restarts the upgraded apps' `local.*` daemons
+and any launchd service still running Homebrew files the upgrade removed
+(`stale_brew_services`). User agents restart with `launchctl kickstart -k`.
+System daemons that run as the current user with `KeepAlive`, which all the media
+services do, are stopped and launchd starts them again, so no password is
+needed; any other system daemon needs `sudo`.
 A restarted service may need Local Network re-approval in System Settings >
 Privacy & Security > Local Network.
 
@@ -108,8 +113,8 @@ releases. For each app that is behind, it:
 3. Backs up the data to `backups/<app>-<old release>-<timestamp>` next to the
    app link: `sqlite3 .backup` copies of the Spoolman and Seerr databases,
    Seerr's `settings.json`, and HaspelSync's `data/`.
-4. Switches the app link, restarts the service (`sudo` for Seerr's system
-   daemon), and waits up to two minutes for its HTTP endpoint.
+4. Switches the app link, restarts the service, and waits up to two minutes for
+   its HTTP endpoint.
 5. Deletes all releases except the new and previous ones. If the service does
    not answer, it switches the link back, restarts the old release, and stops
    `upup`.

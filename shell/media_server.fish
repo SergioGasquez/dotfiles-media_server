@@ -1,5 +1,5 @@
 # ~/.config/fish/conf.d/media_server.fish
-# upup calls media_server_update after `brew upgrade`.
+# upup and the daily upup_auto call media_server_update after `brew upgrade`.
 
 # Print launchd services (domain/label) still running Homebrew files that an
 # upgrade removed. Root-owned processes cannot be inspected without sudo.
@@ -48,13 +48,39 @@ function media_server_update
     _media_server_source_update seerr seerr-team/seerr ~/Server/media-server/seerr system/local.seerr http://127.0.0.1:5055/api/v1/status
 end
 
+# launchctl needs root to restart a system daemon. Ours run as this user with
+# KeepAlive, so stop the process instead and let launchd start it again; that
+# needs no password. Anything else falls back to sudo.
 function _media_server_restart --argument-names service
     echo "Restarting $service"
-    if string match -q 'system/*' $service
-        sudo launchctl kickstart -k $service
-    else
+    if not string match -q 'system/*' $service
         launchctl kickstart -k $service
+        return
     end
+    set -l info (launchctl print $service 2>/dev/null)
+    set -l pid (string match -rg '^\tpid = (\d+)' $info)
+    if not set -q pid[1]
+        or test (ps -o uid= -p $pid | string trim) != (id -u)
+        or not string match -rq '^\tproperties = .*keepalive' $info
+        sudo launchctl kickstart -k $service
+        return
+    end
+    # Bazarr's child outlives its parent and would keep the port.
+    set -l pids $pid (pgrep -P $pid)
+    kill $pids
+    for i in (seq 30)
+        ps -p (string join , $pids) >/dev/null; or break
+        sleep 1
+    end
+    kill -KILL $pids 2>/dev/null
+    # launchd waits up to 10 seconds between starts.
+    for i in (seq 60)
+        set -l new (launchctl print $service | string match -rg '^\tpid = (\d+)')
+        set -q new[1]; and test $new != $pid; and return
+        sleep 1
+    end
+    echo "$service did not start again" >&2
+    return 1
 end
 
 # Update a source-installed app to its latest GitHub release. <link> points to
